@@ -1,0 +1,7 @@
+streamlit
+numpy
+mediapipe
+decord
+gTTS
+tensorflow
+opencv-python-headless
