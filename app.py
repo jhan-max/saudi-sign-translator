@@ -56,9 +56,8 @@ def load_ai_models():
     model_path = "hand_landmarker.task"
     if not os.path.exists(model_path):
         import urllib.request
-        base_url = "https://googleapis.com"
-        file_subpath = "mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
-        urllib.request.urlretrieve(base_url + file_subpath, model_path)
+        url = "https://" + "https://googleapis.com" + "/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+        urllib.request.urlretrieve(url, model_path)
         
     base_options = python.BaseOptions(model_asset_path=model_path)
     options = vision.HandLandmarkerOptions(base_options=base_options, num_hands=2, min_hand_detection_confidence=0.5)
