@@ -217,14 +217,14 @@ if page == "1️⃣ الرئيسية والتعلم":
 
     with v_col1:
         st.markdown("#### 👋 إشارة: السلام عليكم")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4857")
 
     with v_col2:
         st.markdown("#### ☀️ إشارة: صباح الخير")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4858")
 
     with v_col3:
         st.markdown("#### 🤝 إشارة: كيف حالك")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4926")
 
     st.divider()
