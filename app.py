@@ -154,6 +154,7 @@ def process_and_predict(video_path):
 def expert_system_advice(word, confidence, detected_frames):
     advice = []
     final_word = word.strip()
+    spoken_reply = final_word  # الافتراضي في حال لم يكن هناك رد مقترح
     
     # قاعدة 1: فحص جودة اكتشاف اليد
     if detected_frames < 8:
@@ -162,6 +163,7 @@ def expert_system_advice(word, confidence, detected_frames):
     # قاعدة 2: فحص نسبة الثقة (70% كحد أدنى للاعتماد)
     if confidence < 70.0:
         advice.append("🔄 **توصية الدقة:** نسبة الثقة منخفضة، يُنصح بإعادة أداء الإشارة ببطء ووضوح أمام منتصف الكاميرا.")
+        spoken_reply = "عذراً، الإشارة غير واضحة، يرجى إعادة المحاولة."
     else:
         advice.append("✅ **جودة الأداء:** تم التقاط حركة المفاصل بنجاح ودقة عالية.")
         
@@ -172,16 +174,18 @@ def expert_system_advice(word, confidence, detected_frames):
         advice.append("🕒 **الوعي الزمني:** تم تعديل التحية تلقائياً إلى (مساء الخير) لتتناسب مع التوقيت المسائي الحالي.")
         
     # قاعدة 4: اقتراح سياق الحوار بناءً على العبارة
-    context_map = {
-        "السلام عليكم": "💡 **الرد المقترح:** وعليكم السلام ورحمة الله وبركاته، أهلاً وسهلاً بك.",
-        "صباح الخير": "💡 **الرد المقترح:** صباح النور والسرور، أتمنى لك يوماً سعيداً.",
-        "مساء الخير": "💡 **الرد المقترح:** مساء النور والسرور، أهلاً بك.",
-        "كيف حالك": "💡 **الرد المقترح:** أنا بخير والحمد لله، كيف حالك اليوم؟"
+    replies_only = {
+        "السلام عليكم": "وعليكم السلام ورحمة الله وبركاته، أهلاً وسهلاً بك.",
+        "صباح الخير": "صباح النور والسرور، أتمنى لك يوماً سعيداً.",
+        "مساء الخير": "مساء النور والسرور، أهلاً بك.",
+        "كيف حالك": "أنا بخير والحمد لله، كيف حالك اليوم؟"
     }
-    if final_word in context_map and confidence >= 70.0:
-        advice.append(context_map[final_word])
+    
+    if final_word in replies_only and confidence >= 70.0:
+        spoken_reply = replies_only[final_word]
+        advice.append(f"💡 **الرد المقترح:** {spoken_reply}")
         
-    return final_word, advice
+    return final_word, advice, spoken_reply
 
 # ---------------------------------------------------------
 # 6. القائمة الجانبية والتنقل بين الصفحات الثلاث
