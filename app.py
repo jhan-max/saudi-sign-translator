@@ -257,10 +257,73 @@ elif page == "2️⃣ المترجم الذكي":
             st.video(video_to_process)
 
     with tab2:
-        st.info("ملاحظة: في بيئة الويب، يمكنك استخدام أداة الكاميرا المدمجة أو رفع تسجيل مباشر من كاميرا الجوال/اللابتوب.")
-        cam_file = st.camera_input("التقط صورة أو افتح الكاميرا للمعاينة")
-        if cam_file is not None:
-            st.warning("لتحليل الحركة الزمنية (فيديو)، يرجى استخدام مكون streamlit-webrtc عند النشر النهائي أو رفع مقطع الفيديو في التبويب المجاور.")
+        st.info("🎥 اضغط على (بدء التسجيل) لأداء الإشارة بالكاميرا مباشرة، ثم (إيقاف وحفظ) لتحميل الفيديو ورفعه للتحليل:")
+        
+        cam_html = """
+        <div style="text-align:center; direction:rtl;">
+            <video id="preview" width="400" height="300" autoplay muted style="border-radius:10px; border:2px solid #0066cc; background:#000;"></video>
+            <br><br>
+            <button id="startBtn" style="padding:10px 20px; background:#28a745; color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">🔴 بدء التسجيل</button>
+            <button id="stopBtn" disabled style="padding:10px 20px; background:#dc3545; color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">⏹️ إيقاف وحفظ الفيديو</button>
+            <p id="status" style="margin-top:10px; font-weight:bold; color:#0066cc;"></p>
+        </div>
+        <script>
+            let mediaRecorder;
+            let recordedChunks = [];
+            const preview = document.getElementById('preview');
+            const startBtn = document.getElementById('startBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            const status = document.getElementById('status');
+
+            navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+                .then(stream => {
+                    preview.srcObject = stream;
+                    mediaRecorder = new MediaRecorder(stream);
+
+                    mediaRecorder.ondataavailable = event => {
+                        if (event.data.size > 0) recordedChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = () => {
+                        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.style.display = 'none';
+                        a.href = url;
+                        a.download = 'sign_video.webm';
+                        document.body.appendChild(a);
+                        a.click();
+                        status.innerText = "✅ تم حفظ الفيديو باسم (sign_video.webm) في التنزيلات! ارفعه في المربع أدناه للترجمة.";
+                        recordedChunks = [];
+                    };
+                })
+                .catch(err => {
+                    status.innerText = "⚠️ يرجى السماح للمتصفح بالوصول إلى الكاميرا.";
+                });
+
+            startBtn.onclick = () => {
+                recordedChunks = [];
+                mediaRecorder.start();
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                status.innerText = "⏳ جاري التسجيل... قم بأداء الإشارة الآن";
+            };
+
+            stopBtn.onclick = () => {
+                mediaRecorder.stop();
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+            };
+        </script>
+        """
+        st.components.v1.html(cam_html, height=430)
+
+        recorded_file = st.file_uploader("📥 اختر الفيديو المسجل (sign_video.webm) لبدء الترجمة:", type=["webm", "mp4", "mov"], key="cam_upload")
+        if recorded_file is not None:
+            tfile_cam = tempfile.NamedTemporaryFile(delete=False, suffix=".webm")
+            tfile_cam.write(recorded_file.read())
+            video_to_process = tfile_cam.name
+            st.video(video_to_process)
             
     if video_to_process is not None:
         if st.button("🚀 بدء التحليل والترجمة الصوتية"):
