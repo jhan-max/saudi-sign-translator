@@ -20,8 +20,8 @@ st.markdown("""
 <style>
     .main, .stApp { direction: rtl; text-align: right; }
     .stButton>button { width: 100%; border-radius: 8px; font-weight: bold; }
-    .expert-box { background-color: #f0f7ff; padding: 15px; border-right: 5px solid #0066cc; border-radius: 8px; margin-top: 10px; }
-    .warning-box { background-color: #fff4e5; padding: 15px; border-right: 5px solid #ff9800; border-radius: 8px; margin-top: 10px; }
+    .expert-box { background-color: #f0f7ff; padding: 15px; border-right: 5px solid #0066cc; border-radius: 8px; margin-top: 10px; color: #000000; }
+    .warning-box { background-color: #fff4e5; padding: 15px; border-right: 5px solid #ff9800; border-radius: 8px; margin-top: 10px; color: #000000; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -217,14 +217,92 @@ if page == "1️⃣ الرئيسية والتعلم":
 
     with v_col1:
         st.markdown("#### 👋 إشارة: السلام عليكم")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4857")
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
 
     with v_col2:
         st.markdown("#### ☀️ إشارة: صباح الخير")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4858")
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
 
     with v_col3:
         st.markdown("#### 🤝 إشارة: كيف حالك")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4926")
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
 
     st.divider()
+    
+    st.markdown("#### 🔗 روابط رسمية ومراجع")
+    st.write("للوصول إلى القاموس الشامل ومئات المصطلحات الإشارية السعودية المعتمدة، تفضل بزيارة المنصات الرسمية:")
+    link_col1, link_col2 = st.columns(2)
+    with link_col1:
+        st.link_button("🌐 زيارة مكتبة لغة الإشارة السعودية", "https://sshi.sa")
+    with link_col2:
+        st.link_button("📖 الجمعية السعودية للإعاقة السمعية", "https://shi.org.sa")
+
+# =========================================================
+# الصفحة الثانية: المترجم الذكي والنظام الخبير
+# =========================================================
+elif page == "2️⃣ المترجم الذكي":
+    st.title("🤖 المترجم الذكي والنظام الخبير")
+    st.write("اختر طريقة إدخال الإشارة (عبر رفع مقطع فيديو مسجل أو التقاط مباشر):")
+
+    tab1, tab2 = st.tabs(["📁 رفع فيديو مسجل", "📸 الكاميرا المباشرة"])
+
+    video_to_process = None
+
+    with tab1:
+        uploaded_file = st.file_uploader("ارفع فيديو الإشارة (mp4, mov, webm)", type=["mp4", "mov", "webm"])
+        if uploaded_file is not None:
+            tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
+            tfile.write(uploaded_file.read())
+            video_to_process = tfile.name
+            st.video(video_to_process)
+
+    with tab2:
+        st.info("ملاحظة: في بيئة الويب، يمكنك استخدام أداة الكاميرا المدمجة أو رفع تسجيل مباشر من كاميرا الجوال/اللابتوب.")
+        cam_file = st.camera_input("التقط صورة أو افتح الكاميرا للمعاينة")
+        if cam_file is not None:
+            st.warning("لتحليل الحركة الزمنية (فيديو)، يرجى استخدام مكون streamlit-webrtc عند النشر النهائي أو رفع مقطع الفيديو في التبويب المجاور.")
+
+    if video_to_process is not None:
+        if st.button("🚀 بدء التحليل والترجمة الصوتية"):
+            with st.spinner("جاري استخراج إحداثيات اليدين وتحليل الحركة..."):
+                try:
+                    raw_word, confidence, detected_frames = process_and_predict(video_to_process)
+                    final_word, advices = expert_system_advice(raw_word, confidence, detected_frames)
+
+                    st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
+                    st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
+
+                    # توليد الصوت العربي للكلمة النهائية المعدلة سياقياً
+                    if final_word:
+                        tts = gTTS(text=final_word, lang='ar')
+                        tts.save("result.mp3")
+                        st.audio("result.mp3", autoplay=True)
+
+                    # عرض توصيات النظام الخبير
+                    st.markdown("### 🧠 تحليل النظام الخبير (Expert System)")
+                    for item in advices:
+                        box_class = "warning-box" if ("⚠️" in item or "🔄" in item) else "expert-box"
+                        st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
+                except Exception as e:
+                    st.error(f"حدث خطأ أثناء التحليل: {e}")
+
+# =========================================================
+# الصفحة الثالثة: تواصل معنا
+# =========================================================
+elif page == "3️⃣ تواصل معنا":
+    st.title("📩 تواصل معنا واقتراح إشارات جديدة")
+    st.write("نسعد باستقبال ملاحظات لجنة المناقشة والزوار لتطوير المنصة وإضافة مفردات إشارية جديدة.")
+
+    st.info("👩‍💻 **إعداد وتطوير:** لجين الزهراني | 📧 **البريد الإلكتروني:** lujainalzahrani07@gmail.com")
+
+    with st.form("contact_form"):
+        name = st.text_input("الاسم الكامل:")
+        email = st.text_input("البريد الإلكتروني:")
+        message = st.text_area("ملاحظاتك أو الإشارة المقترحة:")
+        submitted = st.form_submit_button("إرسال الرسالة")
+
+        if submitted:
+            if name and email and message:
+                st.success(f"شكراً لك {name}! تم استلام ملاحظاتك بنجاح.")
+            else:
+                st.warning("يرجى تعبئة جميع الحقول قبل الإرسال.")
