@@ -56,7 +56,7 @@ def load_ai_models():
     model_path = "hand_landmarker.task"
     if not os.path.exists(model_path):
         import urllib.request
-        url = "https://" + "https://googleapis.com" + "/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+        url = "https://googleapis.com"
         urllib.request.urlretrieve(url, model_path)
         
     base_options = python.BaseOptions(model_asset_path=model_path)
