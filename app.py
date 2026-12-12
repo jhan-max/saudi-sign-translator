@@ -281,7 +281,6 @@ elif page == "2️⃣ المترجم الذكي":
             mode=WebRtcMode.SENDONLY,
             video_frame_callback=video_frame_callback,
             media_stream_constraints={"video": True, "audio": False},
-            rtc_configuration={"iceServers": [{"urls": ["stun:https://google.com"]}]},
             async_processing=True,
         )
 
