@@ -292,16 +292,16 @@ elif page == "2️⃣ المترجم الذكي":
 
     # --- التبويب الثاني: الكاميرا المباشرة ---
     with tab2:
-        st.info("🎥 اضغطي على الزر الأخضر لفتح الكاميرا وتسجيل الإشارة تلقائياً لمدة 3.5 ثوانٍ:")
+        st.info("🎥 اضغطي على الزر الأخضر لتسجيل الإشارة وتحليلها مباشرة:")
         import streamlit.components.v1 as components
         from base64 import b64decode
 
         recorder_html = """
         <div style="text-align:center; direction:rtl; font-family:sans-serif;">
-            <video id="vid" width="380" height="280" autoplay muted playsinline style="border-radius:10px; border:2px solid #0066cc; background:#000;"></video>
+            <video id="vid" width="320" height="240" autoplay muted playsinline style="border-radius:10px; border:2px solid #0066cc; background:#000;"></video>
             <br><br>
             <button id="recBtn" style="padding:10px 22px; background:#28a745; color:#fff; border:none; border-radius:8px; font-size:16px; font-weight:bold; cursor:pointer;">
-                🔴 ابدأ التسجيل الفوري (3.5 ثوانٍ)
+                🔴 ابدأ التسجيل الفوري (2.5 ثانية)
             </button>
             <p id="msg" style="color:#0066cc; font-weight:bold; margin-top:10px;"></p>
         </div>
@@ -311,7 +311,7 @@ elif page == "2️⃣ المترجم الذكي":
             const msg = document.getElementById('msg');
             let stream;
 
-            navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+            navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, frameRate: 15 }, audio: false })
                 .then(s => { stream = s; vid.srcObject = s; })
                 .catch(e => { msg.innerText = "⚠️ يرجى السماح بالوصول للكاميرا من إعدادات المتصفح."; });
 
@@ -319,7 +319,7 @@ elif page == "2️⃣ المترجم الذكي":
                 if (!stream) return;
                 btn.disabled = true;
                 let chunks = [];
-                const rec = new MediaRecorder(stream);
+                const rec = new MediaRecorder(stream, { videoBitsPerSecond: 400000 });
                 rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
                 rec.onstop = () => {
                     const blob = new Blob(chunks, { type: 'video/webm' });
@@ -335,33 +335,29 @@ elif page == "2️⃣ المترجم الذكي":
                             input.dispatchEvent(new Event('change', { bubbles: true }));
                             input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
                         }
-                        msg.innerText = "✅ تم التسجيل! جاري عرض النتيجة بالأسفل...";
+                        msg.innerText = "✅ تم الإرسال! جاري الترجمة...";
                         btn.disabled = false;
                     };
                 };
                 rec.start();
                 msg.innerText = "⏳ جاري التسجيل الآن... قومي بأداء الإشارة";
-                setTimeout(() => rec.stop(), 3500);
+                setTimeout(() => rec.stop(), 2500);
             };
         </script>
         """
-        components.html(recorder_html, height=400)
+        components.html(recorder_html, height=360)
 
         st.markdown("<style>div[data-testid='stTextInput']:has(input[aria-label='cam_b64_data']) {display:none;}</style>", unsafe_allow_html=True)
         b64_video = st.text_input("cam_b64_data", key="cam_b64_data")
 
         if b64_video:
-            with st.spinner("🧠 جاري تحليل الإشارة وتشغيل النظام الخبير..."):
+            with st.spinner("🧠 جاري التحليل السريع..."):
                 try:
                     tfile_webm = tempfile.NamedTemporaryFile(delete=False, suffix=".webm")
                     tfile_webm.write(b64decode(b64_video))
                     tfile_webm.close()
 
-                    tfile_mp4 = tfile_webm.name.replace(".webm", ".mp4")
-                    os.system(f"ffmpeg -y -i {tfile_webm.name} -c:v libx264 {tfile_mp4} -loglevel quiet")
-                    video_path_to_use = tfile_mp4 if os.path.exists(tfile_mp4) and os.path.getsize(tfile_mp4) > 0 else tfile_webm.name
-
-                    raw_word, confidence, detected_frames = process_and_predict(video_path_to_use)
+                    raw_word, confidence, detected_frames = process_and_predict(tfile_webm.name)
                     final_word, advices, spoken_reply = expert_system_advice(raw_word, confidence, detected_frames)
 
                     st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
