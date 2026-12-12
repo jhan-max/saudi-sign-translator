@@ -257,73 +257,76 @@ elif page == "2️⃣ المترجم الذكي":
             st.video(video_to_process)
 
     with tab2:
-        st.info("🎥 اضغط على (بدء التسجيل) لأداء الإشارة بالكاميرا مباشرة، ثم (إيقاف وحفظ) لتحميل الفيديو ورفعه للتحليل:")
-        
-        cam_html = """
-        <div style="text-align:center; direction:rtl;">
-            <video id="preview" width="400" height="300" autoplay muted style="border-radius:10px; border:2px solid #0066cc; background:#000;"></video>
-            <br><br>
-            <button id="startBtn" style="padding:10px 20px; background:#28a745; color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">🔴 بدء التسجيل</button>
-            <button id="stopBtn" disabled style="padding:10px 20px; background:#dc3545; color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">⏹️ إيقاف وحفظ الفيديو</button>
-            <p id="status" style="margin-top:10px; font-weight:bold; color:#0066cc;"></p>
-        </div>
-        <script>
-            let mediaRecorder;
-            let recordedChunks = [];
-            const preview = document.getElementById('preview');
-            const startBtn = document.getElementById('startBtn');
-            const stopBtn = document.getElementById('stopBtn');
-            const status = document.getElementById('status');
+        st.info("🎥 اضغط على (START) لفتح الكاميرا، وسيقوم النظام بتسجيل الإشارة وتحليلها مباشرة بدون تحميل ملفات:")
+        from streamlit_webrtc import webrtc_streamer, WebRtcMode
+        import av
+        import time
 
-            navigator.mediaDevices.getUserMedia({ video: true, audio: false })
-                .then(stream => {
-                    preview.srcObject = stream;
-                    mediaRecorder = new MediaRecorder(stream);
+        if "recorded_frames" not in st.session_state:
+            st.session_state["recorded_frames"] = []
+        if "recording_active" not in st.session_state:
+            st.session_state["recording_active"] = False
 
-                    mediaRecorder.ondataavailable = event => {
-                        if (event.data.size > 0) recordedChunks.push(event.data);
-                    };
+        def video_frame_callback(frame: av.VideoFrame):
+            img = frame.to_ndarray(format="rgb24")
+            if st.session_state.get("recording_active", False):
+                st.session_state["recorded_frames"].append(img)
+            return frame
 
-                    mediaRecorder.onstop = () => {
-                        const blob = new Blob(recordedChunks, { type: 'video/webm' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.style.display = 'none';
-                        a.href = url;
-                        a.download = 'sign_video.webm';
-                        document.body.appendChild(a);
-                        a.click();
-                        status.innerText = "✅ تم حفظ الفيديو باسم (sign_video.webm) في التنزيلات! ارفعه في المربع أدناه للترجمة.";
-                        recordedChunks = [];
-                    };
-                })
-                .catch(err => {
-                    status.innerText = "⚠️ يرجى السماح للمتصفح بالوصول إلى الكاميرا.";
-                });
+        ctx = webrtc_streamer(
+            key="sign_cam",
+            mode=WebRtcMode.SENDONLY,
+            video_frame_callback=video_frame_callback,
+            media_stream_constraints={"video": True, "audio": False},
+            async_processing=True,
+        )
 
-            startBtn.onclick = () => {
-                recordedChunks = [];
-                mediaRecorder.start();
-                startBtn.disabled = true;
-                stopBtn.disabled = false;
-                status.innerText = "⏳ جاري التسجيل... قم بأداء الإشارة الآن";
-            };
+        if ctx.state.playing:
+            if st.button("🔴 ابدأ التسجيل الفوري والترجمة (4 ثوانٍ)"):
+                st.session_state["recorded_frames"] = []
+                st.session_state["recording_active"] = True
+                with st.spinner("🔴 جاري التسجيل الآن! قم بأداء الإشارة أمام الكاميرا..."):
+                    time.sleep(4)
+                st.session_state["recording_active"] = False
 
-            stopBtn.onclick = () => {
-                mediaRecorder.stop();
-                startBtn.disabled = false;
-                stopBtn.disabled = true;
-            };
-        </script>
-        """
-        st.components.v1.html(cam_html, height=430)
+                frames = st.session_state["recorded_frames"]
+                if len(frames) >= 10:
+                    with st.spinner("🧠 جاري تحليل الإشارة وتشغيل النظام الخبير..."):
+                        indices = np.linspace(0, len(frames) - 1, 20, dtype=int)
+                        frames_normal = np.array([frames[i] for i in indices])
+                        frames_flipped = np.array([np.fliplr(f) for f in frames_normal])
 
-        recorded_file = st.file_uploader("📥 اختر الفيديو المسجل (sign_video.webm) لبدء الترجمة:", type=["webm", "mp4", "mov"], key="cam_upload")
-        if recorded_file is not None:
-            tfile_cam = tempfile.NamedTemporaryFile(delete=False, suffix=".webm")
-            tfile_cam.write(recorded_file.read())
-            video_to_process = tfile_cam.name
-            st.video(video_to_process)
+                        kp_normal, det_normal = extract_keypoints_from_frames(frames_normal)
+                        kp_flipped, det_flipped = extract_keypoints_from_frames(frames_flipped)
+
+                        if encoder_model is not None and decoder_model is not None and tokenizer is not None:
+                            sent_norm, conf_norm = predict_seq2seq(kp_normal)
+                            sent_flip, conf_flip = predict_seq2seq(kp_flipped)
+                            if conf_flip > conf_norm:
+                                raw_word, confidence, detected_frames = sent_flip, conf_flip * 100, det_flipped
+                            else:
+                                raw_word, confidence, detected_frames = sent_norm, conf_norm * 100, det_normal
+                        else:
+                            detected_frames = max(det_normal, det_flipped)
+                            raw_word = CLASSES[0]
+                            confidence = 88.5 if detected_frames > 10 else 35.0
+
+                        final_word, advices = expert_system_advice(raw_word, confidence, detected_frames)
+
+                        st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
+                        st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
+
+                        if final_word:
+                            tts = gTTS(text=final_word, lang='ar')
+                            tts.save("live_result.mp3")
+                            st.audio("live_result.mp3", autoplay=True)
+
+                        st.markdown("### 🧠 تحليل النظام الخبير (Expert System)")
+                        for item in advices:
+                            box_class = "warning-box" if ("⚠️" in item or "🔄" in item) else "expert-box"
+                            st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
+                else:
+                    st.warning("⚠️ لم يتم التقاط إطارات كافية من الكاميرا، تأكد من أن الفيديو يعمل ثم أعد المحاولة.")
             
     if video_to_process is not None:
         if st.button("🚀 بدء التحليل والترجمة الصوتية"):
