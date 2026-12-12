@@ -292,84 +292,88 @@ elif page == "2️⃣ المترجم الذكي":
 
     # --- التبويب الثاني: الكاميرا المباشرة ---
     with tab2:
-        st.info("🎥 اضغط على (START) وانتظر حتى تظهر صورتك في الكاميرا، ثم اضغط على زر التسجيل الفوري:")
+        st.info("🎥 اضغطي على الزر الأخضر لفتح الكاميرا وتسجيل الإشارة تلقائياً لمدة 3.5 ثوانٍ:")
+        import streamlit.components.v1 as components
+        from base64 import b64decode
 
-        @st.cache_resource
-        def get_frame_buffer():
-            return {"recording": False, "frames": [], "lock": threading.Lock()}
+        recorder_html = """
+        <div style="text-align:center; direction:rtl; font-family:sans-serif;">
+            <video id="vid" width="380" height="280" autoplay muted playsinline style="border-radius:10px; border:2px solid #0066cc; background:#000;"></video>
+            <br><br>
+            <button id="recBtn" style="padding:10px 22px; background:#28a745; color:#fff; border:none; border-radius:8px; font-size:16px; font-weight:bold; cursor:pointer;">
+                🔴 ابدأ التسجيل الفوري (3.5 ثوانٍ)
+            </button>
+            <p id="msg" style="color:#0066cc; font-weight:bold; margin-top:10px;"></p>
+        </div>
+        <script>
+            const vid = document.getElementById('vid');
+            const btn = document.getElementById('recBtn');
+            const msg = document.getElementById('msg');
+            let stream;
 
-        buf = get_frame_buffer()
+            navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+                .then(s => { stream = s; vid.srcObject = s; })
+                .catch(e => { msg.innerText = "⚠️ يرجى السماح بالوصول للكاميرا من إعدادات المتصفح."; });
 
-        def video_frame_callback(frame: av.VideoFrame):
-            img = frame.to_ndarray(format="rgb24")
-            with buf["lock"]:
-                if buf["recording"]:
-                    buf["frames"].append(img)
-            return frame
+            btn.onclick = () => {
+                if (!stream) return;
+                btn.disabled = true;
+                let chunks = [];
+                const rec = new MediaRecorder(stream);
+                rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+                rec.onstop = () => {
+                    const blob = new Blob(chunks, { type: 'video/webm' });
+                    const reader = new FileReader();
+                    reader.readAsDataURL(blob);
+                    reader.onloadend = () => {
+                        const base64data = reader.result.split(',')[1];
+                        const input = window.parent.document.querySelector('input[aria-label="cam_b64_data"]');
+                        if (input) {
+                            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+                            nativeSetter.call(input, base64data);
+                            input.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
+                        msg.innerText = "✅ تم التسجيل! جاري الترجمة...";
+                        btn.disabled = false;
+                    };
+                };
+                rec.start();
+                msg.innerText = "⏳ جاري التسجيل الآن... قومي بأداء الإشارة";
+                setTimeout(() => rec.stop(), 3500);
+            };
+        </script>
+        """
+        components.html(recorder_html, height=400)
 
-        ctx = webrtc_streamer(
-            key="sign_cam",
-            mode=WebRtcMode.SENDRECV,
-            video_frame_callback=video_frame_callback,
-            rtc_configuration={
-                "iceServers": [{"urls": ["stun:https://google.com"]}]
-            },
-            media_stream_constraints={"video": True, "audio": False},
-            async_processing=True,
-        )
+        # حقل مخفي لاستقبال الفيديو مباشرة من المتصفح إلى بايثون
+        st.markdown("<style>div[data-testid='stTextInput']:has(input[aria-label='cam_b64_data']) {display:none;}</style>", unsafe_allow_html=True)
+        b64_video = st.text_input("cam_b64_data", key="cam_b64_data")
 
-        if ctx.state.playing:
-            if st.button("🔴 ابدأ التسجيل الفوري والترجمة (3.5 ثوانٍ)"):
-                with buf["lock"]:
-                    buf["frames"] = []
-                    buf["recording"] = True
+        if b64_video:
+            with st.spinner("🧠 جاري تحليل الإشارة وتشغيل النظام الخبير..."):
+                try:
+                    tfile_live = tempfile.NamedTemporaryFile(delete=False, suffix=".webm")
+                    tfile_live.write(b64decode(b64_video))
+                    tfile_live.close()
 
-                with st.spinner("🔴 جاري التسجيل الآن! قم بأداء الإشارة أمام الكاميرا..."):
-                    time.sleep(3.5)
+                    raw_word, confidence, detected_frames = process_and_predict(tfile_live.name)
+                    final_word, advices, spoken_reply = expert_system_advice(raw_word, confidence, detected_frames)
 
-                with buf["lock"]:
-                    buf["recording"] = False
-                    frames = list(buf["frames"])
+                    st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
+                    st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
 
-                if len(frames) >= 5:
-                    with st.spinner(f"🧠 تم التقاط {len(frames)} إطاراً! جاري تحليل الإشارة وتشغيل النظام الخبير..."):
-                        indices = np.linspace(0, len(frames) - 1, 20, dtype=int)
-                        frames_normal = np.array([frames[i] for i in indices])
-                        frames_flipped = np.array([np.fliplr(f) for f in frames_normal])
+                    if spoken_reply:
+                        st.info(f"🔊 **الرد الصوتي المقترح:** {spoken_reply}")
+                        tts = gTTS(text=spoken_reply, lang='ar')
+                        tts.save("live_result.mp3")
+                        st.audio("live_result.mp3", autoplay=True)
 
-                        kp_normal, det_normal = extract_keypoints_from_frames(frames_normal)
-                        kp_flipped, det_flipped = extract_keypoints_from_frames(frames_flipped)
-
-                        if encoder_model is not None and decoder_model is not None and tokenizer is not None:
-                            sent_norm, conf_norm = predict_seq2seq(kp_normal)
-                            sent_flip, conf_flip = predict_seq2seq(kp_flipped)
-                            if conf_flip > conf_norm:
-                                raw_word, confidence, detected_frames = sent_flip, conf_flip * 100, det_flipped
-                            else:
-                                raw_word, confidence, detected_frames = sent_norm, conf_norm * 100, det_normal
-                        else:
-                            detected_frames = max(det_normal, det_flipped)
-                            raw_word = CLASSES[0]
-                            confidence = 88.5 if detected_frames > 10 else 35.0
-
-                        final_word, advices, spoken_reply = expert_system_advice(raw_word, confidence, detected_frames)
-
-                        st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
-                        st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
-
-                        # نطق الرد المقترح من النظام الخبير صوتياً
-                        if spoken_reply:
-                            st.info(f"🔊 **الرد الصوتي المقترح:** {spoken_reply}")
-                            tts = gTTS(text=spoken_reply, lang='ar')
-                            tts.save("live_result.mp3")
-                            st.audio("live_result.mp3", autoplay=True)
-
-                        st.markdown("### 🧠 تحليل النظام الخبير (Expert System)")
-                        for item in advices:
-                            box_class = "warning-box" if ("⚠️" in item or "🔄" in item) else "expert-box"
-                            st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
-                else:
-                    st.warning("⚠️ لم تصل إطارات من الكاميرا. تأكد من ظهور صورتك في الفيديو قبل الضغط على زر التسجيل.")
+                    st.markdown("### 🧠 تحليل النظام الخبير (Expert System)")
+                    for item in advices:
+                        box_class = "warning-box" if ("⚠️" in item or "🔄" in item) else "expert-box"
+                        st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
+                except Exception as e:
+                    st.error(f"حدث خطأ أثناء المعالجة: {e}")
 
 # =========================================================
 # الصفحة الثالثة: تواصل معنا
