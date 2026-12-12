@@ -329,11 +329,13 @@ elif page == "2️⃣ المترجم الذكي":
                         const base64data = reader.result.split(',')[1];
                         const input = window.parent.document.querySelector('input[aria-label="cam_b64_data"]');
                         if (input) {
-                            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+                            const nativeSetter = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set;
                             nativeSetter.call(input, base64data);
                             input.dispatchEvent(new Event('input', { bubbles: true }));
+                            input.dispatchEvent(new Event('change', { bubbles: true }));
+                            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
                         }
-                        msg.innerText = "✅ تم التسجيل! جاري الترجمة...";
+                        msg.innerText = "✅ تم التسجيل! جاري عرض النتيجة بالأسفل...";
                         btn.disabled = false;
                     };
                 };
@@ -345,18 +347,21 @@ elif page == "2️⃣ المترجم الذكي":
         """
         components.html(recorder_html, height=400)
 
-        # حقل مخفي لاستقبال الفيديو مباشرة من المتصفح إلى بايثون
         st.markdown("<style>div[data-testid='stTextInput']:has(input[aria-label='cam_b64_data']) {display:none;}</style>", unsafe_allow_html=True)
         b64_video = st.text_input("cam_b64_data", key="cam_b64_data")
 
         if b64_video:
             with st.spinner("🧠 جاري تحليل الإشارة وتشغيل النظام الخبير..."):
                 try:
-                    tfile_live = tempfile.NamedTemporaryFile(delete=False, suffix=".webm")
-                    tfile_live.write(b64decode(b64_video))
-                    tfile_live.close()
+                    tfile_webm = tempfile.NamedTemporaryFile(delete=False, suffix=".webm")
+                    tfile_webm.write(b64decode(b64_video))
+                    tfile_webm.close()
 
-                    raw_word, confidence, detected_frames = process_and_predict(tfile_live.name)
+                    tfile_mp4 = tfile_webm.name.replace(".webm", ".mp4")
+                    os.system(f"ffmpeg -y -i {tfile_webm.name} -c:v libx264 {tfile_mp4} -loglevel quiet")
+                    video_path_to_use = tfile_mp4 if os.path.exists(tfile_mp4) and os.path.getsize(tfile_mp4) > 0 else tfile_webm.name
+
+                    raw_word, confidence, detected_frames = process_and_predict(video_path_to_use)
                     final_word, advices, spoken_reply = expert_system_advice(raw_word, confidence, detected_frames)
 
                     st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
