@@ -257,20 +257,23 @@ elif page == "2️⃣ المترجم الذكي":
             st.video(video_to_process)
 
     with tab2:
-        st.info("🎥 اضغط على (START) لفتح الكاميرا، وسيقوم النظام بتسجيل الإشارة وتحليلها مباشرة بدون تحميل ملفات:")
+        st.info("🎥 اضغط على (START) وانتظر حتى تظهر صورتك في الكاميرا، ثم اضغط على زر التسجيل الفوري:")
         from streamlit_webrtc import webrtc_streamer, WebRtcMode
         import av
         import time
+        import threading
 
-        if "recorded_frames" not in st.session_state:
-            st.session_state["recorded_frames"] = []
-        if "recording_active" not in st.session_state:
-            st.session_state["recording_active"] = False
+        @st.cache_resource
+        def get_frame_buffer():
+            return {"recording": False, "frames": [], "lock": threading.Lock()}
+
+        buf = get_frame_buffer()
 
         def video_frame_callback(frame: av.VideoFrame):
             img = frame.to_ndarray(format="rgb24")
-            if st.session_state.get("recording_active", False):
-                st.session_state["recorded_frames"].append(img)
+            with buf["lock"]:
+                if buf["recording"]:
+                    buf["frames"].append(img)
             return frame
 
         ctx = webrtc_streamer(
@@ -278,20 +281,25 @@ elif page == "2️⃣ المترجم الذكي":
             mode=WebRtcMode.SENDONLY,
             video_frame_callback=video_frame_callback,
             media_stream_constraints={"video": True, "audio": False},
+            rtc_configuration={"iceServers": [{"urls": ["stun:https://google.com"]}]},
             async_processing=True,
         )
 
         if ctx.state.playing:
-            if st.button("🔴 ابدأ التسجيل الفوري والترجمة (4 ثوانٍ)"):
-                st.session_state["recorded_frames"] = []
-                st.session_state["recording_active"] = True
-                with st.spinner("🔴 جاري التسجيل الآن! قم بأداء الإشارة أمام الكاميرا..."):
-                    time.sleep(4)
-                st.session_state["recording_active"] = False
+            if st.button("🔴 ابدأ التسجيل الفوري والترجمة (3.5 ثوانٍ)"):
+                with buf["lock"]:
+                    buf["frames"] = []
+                    buf["recording"] = True
 
-                frames = st.session_state["recorded_frames"]
-                if len(frames) >= 10:
-                    with st.spinner("🧠 جاري تحليل الإشارة وتشغيل النظام الخبير..."):
+                with st.spinner("🔴 جاري التسجيل الآن! قم بأداء الإشارة أمام الكاميرا..."):
+                    time.sleep(3.5)
+
+                with buf["lock"]:
+                    buf["recording"] = False
+                    frames = list(buf["frames"])
+
+                if len(frames) >= 5:
+                    with st.spinner(f"🧠 تم التقاط {len(frames)} إطاراً! جاري تحليل الإشارة وتشغيل النظام الخبير..."):
                         indices = np.linspace(0, len(frames) - 1, 20, dtype=int)
                         frames_normal = np.array([frames[i] for i in indices])
                         frames_flipped = np.array([np.fliplr(f) for f in frames_normal])
@@ -326,7 +334,7 @@ elif page == "2️⃣ المترجم الذكي":
                             box_class = "warning-box" if ("⚠️" in item or "🔄" in item) else "expert-box"
                             st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
                 else:
-                    st.warning("⚠️ لم يتم التقاط إطارات كافية من الكاميرا، تأكد من أن الفيديو يعمل ثم أعد المحاولة.")
+                    st.warning("⚠️ لم تصل إطارات من الكاميرا. تأكد من ظهور صورتك في الفيديو قبل الضغط على زر التسجيل.")
             
     if video_to_process is not None:
         if st.button("🚀 بدء التحليل والترجمة الصوتية"):
