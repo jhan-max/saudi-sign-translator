@@ -311,7 +311,16 @@ elif page == "2️⃣ المترجم الذكي":
             key="sign_cam",
             mode=WebRtcMode.SENDRECV,
             video_frame_callback=video_frame_callback,
-            media_stream_constraints={"video": True, "audio": False},
+            rtc_configuration={
+                "iceServers": [
+                    {"urls": ["stun:https://google.com"]},
+                    {"urls": ["stun:https://google.com"]}
+                ]
+            },
+            media_stream_constraints={
+                "video": {"width": {"ideal": 640}, "height": {"ideal": 480}},
+                "audio": False
+            },
             async_processing=True,
         )
 
