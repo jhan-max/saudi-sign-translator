@@ -5,3 +5,5 @@ decord
 gTTS
 tensorflow
 opencv-python-headless
+streamlit-webrtc
+av
