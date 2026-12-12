@@ -1,18 +1,16 @@
 import streamlit as st
 import numpy as np
+import cv2
 import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
-from decord import VideoReader, cpu
 from gtts import gTTS
-from datetime import datetime
+from datetime import datetime, timedelta
 import tempfile
 import os
 import pickle
-import time
-import threading
-import av
-from streamlit_webrtc import webrtc_streamer, WebRtcMode
+from base64 import b64decode
+import streamlit.components.v1 as components
 from tensorflow.keras.models import load_model
 
 # ---------------------------------------------------------
@@ -23,7 +21,6 @@ st.set_page_config(page_title="مترجم لغة الإشارة السعودية
 st.markdown("""
 <style>
     .main, .stApp { direction: rtl; text-align: right; }
-    video { width: 100% !important; max-width: 500px; border-radius: 10px; display: block !important; }
     .stButton>button { width: 100%; border-radius: 8px; font-weight: bold; }
     .expert-box { background-color: #f0f7ff; padding: 15px; border-right: 5px solid #0066cc; border-radius: 8px; margin-top: 10px; color: #000000; }
     .warning-box { background-color: #fff4e5; padding: 15px; border-right: 5px solid #ff9800; border-radius: 8px; margin-top: 10px; color: #000000; }
@@ -52,7 +49,7 @@ def check_password():
 
 if not check_password():
     st.stop()
-    
+
 # ---------------------------------------------------------
 # 3. تحميل النماذج (MediaPipe & Encoder-Decoder)
 # ---------------------------------------------------------
@@ -81,13 +78,13 @@ detector, encoder_model, decoder_model, tokenizer = load_ai_models()
 CLASSES = ["السلام عليكم", "صباح الخير", "كيف حالك"]
 
 # ---------------------------------------------------------
-# 4. دوال المعالجة والفحص المزدوج (Dual-Orientation)
+# 4. دوال المعالجة السريعة بـ OpenCV والفحص المزدوج
 # ---------------------------------------------------------
 def extract_keypoints_from_frames(frames):
     video_seq = []
     detected_count = 0
     for frame in frames:
-        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(frame))
         detection_result = detector.detect(mp_image)
         
         frame_kp = np.zeros(126)
@@ -132,9 +129,21 @@ def predict_seq2seq(keypoints):
     return sentence, avg_conf
 
 def process_and_predict(video_path):
-    vr = VideoReader(video_path, ctx=cpu(0))
-    indices = np.linspace(0, len(vr) - 1, 20, dtype=int)
-    frames_normal = vr.get_batch(indices).asnumpy()
+    cap = cv2.VideoCapture(video_path)
+    all_frames = []
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+        frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        all_frames.append(frame_rgb)
+    cap.release()
+
+    if len(all_frames) < 5:
+        raise ValueError("الفيديو قصير جداً أو لم يتم التقاط إطارات كافية من الكاميرا.")
+
+    indices = np.linspace(0, len(all_frames) - 1, 20, dtype=int)
+    frames_normal = np.array([all_frames[i] for i in indices])
     frames_flipped = np.array([np.fliplr(f) for f in frames_normal])
     
     kp_normal, det_normal = extract_keypoints_from_frames(frames_normal)
@@ -154,7 +163,7 @@ def process_and_predict(video_path):
         return word, confidence, max_det
 
 # ---------------------------------------------------------
-# 5. النظام الخبير السياقي (بناءً على عباراتك وقاعدة معرفتك)
+# 5. النظام الخبير السياقي (بتوقيت السعودية + الرد الصوتي)
 # ---------------------------------------------------------
 def expert_system_advice(word, confidence, detected_frames):
     advice = []
@@ -163,7 +172,7 @@ def expert_system_advice(word, confidence, detected_frames):
     
     # قاعدة 1: فحص جودة اكتشاف اليد
     if detected_frames < 8:
-        advice.append("⚠️ **تنبيه الرؤية:** لم يتم رصد اليد بوضوح في معظم الإطارات. تأكد من وجود إضاءة جيدة وخلفية غير مزدحمة.")
+        advice.append("⚠️ **تنبيه الرؤية:** لم يتم رصد اليد بوضوح في معظم الإطارات. تأكدي من وجود إضاءة جيدة وخلفية غير مزدحمة.")
         
     # قاعدة 2: فحص نسبة الثقة (70% كحد أدنى للاعتماد)
     if confidence < 70.0:
@@ -172,9 +181,9 @@ def expert_system_advice(word, confidence, detected_frames):
     else:
         advice.append("✅ **جودة الأداء:** تم التقاط حركة المفاصل بنجاح ودقة عالية.")
         
-    # قاعدة 3: الوعي بالسياق الزمني لعبارة "صباح الخير"
-    current_hour = datetime.now().hour
-    if final_word == "صباح الخير" and current_hour >= 12:
+    # قاعدة 3: الوعي بالسياق الزمني بتوقيت الرياض (UTC+3)
+    riyadh_hour = (datetime.utcnow() + timedelta(hours=3)).hour
+    if final_word == "صباح الخير" and riyadh_hour >= 12:
         final_word = "مساء الخير"
         advice.append("🕒 **الوعي الزمني:** تم تعديل التحية تلقائياً إلى (مساء الخير) لتتناسب مع التوقيت المسائي الحالي.")
         
@@ -237,7 +246,6 @@ if page == "1️⃣ الرئيسية والتعلم":
         st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
 
     st.divider()
-    
     st.markdown("#### 🔗 روابط رسمية ومراجع")
     st.write("للوصول إلى القاموس الشامل ومئات المصطلحات الإشارية السعودية المعتمدة، تفضل بزيارة المنصات الرسمية:")
     link_col1, link_col2 = st.columns(2)
@@ -250,7 +258,7 @@ if page == "1️⃣ الرئيسية والتعلم":
 # الصفحة الثانية: المترجم الذكي والنظام الخبير
 # =========================================================
 elif page == "2️⃣ المترجم الذكي":
-    st.title("🤖 المترجم الذكي والنظام الخبير")
+    st.title("🤖 المترجم الفوري والنظام الخبير")
     st.write("اختر طريقة إدخال الإشارة (عبر رفع مقطع فيديو مسجل أو التقاط مباشر):")
 
     tab1, tab2 = st.tabs(["📁 رفع فيديو مسجل", "📸 الكاميرا المباشرة"])
@@ -276,7 +284,6 @@ elif page == "2️⃣ المترجم الذكي":
                         st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
                         st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
 
-                        # نطق الرد المقترح من النظام الخبير صوتياً
                         if spoken_reply:
                             st.info(f"🔊 **الرد الصوتي المقترح:** {spoken_reply}")
                             tts = gTTS(text=spoken_reply, lang='ar')
@@ -290,11 +297,9 @@ elif page == "2️⃣ المترجم الذكي":
                     except Exception as e:
                         st.error(f"حدث خطأ أثناء التحليل: {e}")
 
-    # --- التبويب الثاني: الكاميرا المباشرة ---
+    # --- التبويب الثاني: الكاميرا المباشرة المُسرّعة ---
     with tab2:
         st.info("🎥 اضغطي على الزر الأخضر لتسجيل الإشارة وتحليلها مباشرة:")
-        import streamlit.components.v1 as components
-        from base64 import b64decode
 
         recorder_html = """
         <div style="text-align:center; direction:rtl; font-family:sans-serif;">
