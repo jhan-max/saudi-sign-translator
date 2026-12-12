@@ -23,6 +23,7 @@ st.set_page_config(page_title="مترجم لغة الإشارة السعودية
 st.markdown("""
 <style>
     .main, .stApp { direction: rtl; text-align: right; }
+    video { width: 100% !important; max-width: 500px; border-radius: 10px; display: block !important; }
     .stButton>button { width: 100%; border-radius: 8px; font-weight: bold; }
     .expert-box { background-color: #f0f7ff; padding: 15px; border-right: 5px solid #0066cc; border-radius: 8px; margin-top: 10px; color: #000000; }
     .warning-box { background-color: #fff4e5; padding: 15px; border-right: 5px solid #ff9800; border-radius: 8px; margin-top: 10px; color: #000000; }
