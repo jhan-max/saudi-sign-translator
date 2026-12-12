@@ -9,6 +9,10 @@ from datetime import datetime
 import tempfile
 import os
 import pickle
+import time
+import threading
+import av
+from streamlit_webrtc import webrtc_streamer, WebRtcMode
 from tensorflow.keras.models import load_model
 
 # ---------------------------------------------------------
@@ -47,7 +51,7 @@ def check_password():
 
 if not check_password():
     st.stop()
-
+    
 # ---------------------------------------------------------
 # 3. تحميل النماذج (MediaPipe & Encoder-Decoder)
 # ---------------------------------------------------------
@@ -154,7 +158,7 @@ def process_and_predict(video_path):
 def expert_system_advice(word, confidence, detected_frames):
     advice = []
     final_word = word.strip()
-    spoken_reply = final_word  # الافتراضي في حال لم يكن هناك رد مقترح
+    spoken_reply = final_word
     
     # قاعدة 1: فحص جودة اكتشاف اليد
     if detected_frames < 8:
@@ -173,7 +177,7 @@ def expert_system_advice(word, confidence, detected_frames):
         final_word = "مساء الخير"
         advice.append("🕒 **الوعي الزمني:** تم تعديل التحية تلقائياً إلى (مساء الخير) لتتناسب مع التوقيت المسائي الحالي.")
         
-    # قاعدة 4: اقتراح سياق الحوار بناءً على العبارة
+    # قاعدة 4: اقتراح سياق الحوار وتجهيز الرد للنطق الصوتي
     replies_only = {
         "السلام عليكم": "وعليكم السلام ورحمة الله وبركاته، أهلاً وسهلاً بك.",
         "صباح الخير": "صباح النور والسرور، أتمنى لك يوماً سعيداً.",
@@ -209,9 +213,9 @@ if page == "1️⃣ الرئيسية والتعلم":
     """)
     
     col1, col2, col3 = st.columns(3)
-    col1.metric("الدقة المستهدفة", "95%", "21 مفصل لكل يد")
+    col1.metric("الدقة المستهدفة", "%0.3", "ذوي الاعاقة السمعية والذي يبلغ عددهم 84,025 شخص في المملكة العربية السعودية")
     col2.metric("معالجة الإطارات", "20 إطار/فيديو", "توحيد زمني")
-    col3.metric("المخرجات", "نص + صوت عربي", "gTTS")
+    col3.metric("المخرجات", "نص + صوت عربي", "قراءة الإشارة وترجمتها والرد عليها")
     
     st.divider()
     st.subheader("📚 مكتبة لغة الإشارة السعودية التعليمية")
@@ -252,6 +256,7 @@ elif page == "2️⃣ المترجم الذكي":
 
     video_to_process = None
 
+    # --- التبويب الأول: رفع فيديو مسجل ---
     with tab1:
         uploaded_file = st.file_uploader("ارفع فيديو الإشارة (mp4, mov, webm)", type=["mp4", "mov", "webm"])
         if uploaded_file is not None:
@@ -260,12 +265,33 @@ elif page == "2️⃣ المترجم الذكي":
             video_to_process = tfile.name
             st.video(video_to_process)
 
+        if video_to_process is not None:
+            if st.button("🚀 بدء التحليل والترجمة الصوتية"):
+                with st.spinner("جاري استخراج إحداثيات اليدين وتحليل الحركة..."):
+                    try:
+                        raw_word, confidence, detected_frames = process_and_predict(video_to_process)
+                        final_word, advices, spoken_reply = expert_system_advice(raw_word, confidence, detected_frames)
+
+                        st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
+                        st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
+
+                        # نطق الرد المقترح من النظام الخبير صوتياً
+                        if spoken_reply:
+                            st.info(f"🔊 **الرد الصوتي المقترح:** {spoken_reply}")
+                            tts = gTTS(text=spoken_reply, lang='ar')
+                            tts.save("result.mp3")
+                            st.audio("result.mp3", autoplay=True)
+
+                        st.markdown("### 🧠 تحليل النظام الخبير (Expert System)")
+                        for item in advices:
+                            box_class = "warning-box" if ("⚠️" in item or "🔄" in item) else "expert-box"
+                            st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
+                    except Exception as e:
+                        st.error(f"حدث خطأ أثناء التحليل: {e}")
+
+    # --- التبويب الثاني: الكاميرا المباشرة ---
     with tab2:
         st.info("🎥 اضغط على (START) وانتظر حتى تظهر صورتك في الكاميرا، ثم اضغط على زر التسجيل الفوري:")
-        from streamlit_webrtc import webrtc_streamer, WebRtcMode
-        import av
-        import time
-        import threading
 
         @st.cache_resource
         def get_frame_buffer():
@@ -322,13 +348,15 @@ elif page == "2️⃣ المترجم الذكي":
                             raw_word = CLASSES[0]
                             confidence = 88.5 if detected_frames > 10 else 35.0
 
-                        final_word, advices = expert_system_advice(raw_word, confidence, detected_frames)
+                        final_word, advices, spoken_reply = expert_system_advice(raw_word, confidence, detected_frames)
 
                         st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
                         st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
 
-                        if final_word:
-                            tts = gTTS(text=final_word, lang='ar')
+                        # نطق الرد المقترح من النظام الخبير صوتياً
+                        if spoken_reply:
+                            st.info(f"🔊 **الرد الصوتي المقترح:** {spoken_reply}")
+                            tts = gTTS(text=spoken_reply, lang='ar')
                             tts.save("live_result.mp3")
                             st.audio("live_result.mp3", autoplay=True)
 
@@ -338,30 +366,6 @@ elif page == "2️⃣ المترجم الذكي":
                             st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
                 else:
                     st.warning("⚠️ لم تصل إطارات من الكاميرا. تأكد من ظهور صورتك في الفيديو قبل الضغط على زر التسجيل.")
-            
-    if video_to_process is not None:
-        if st.button("🚀 بدء التحليل والترجمة الصوتية"):
-            with st.spinner("جاري استخراج إحداثيات اليدين وتحليل الحركة..."):
-                try:
-                    raw_word, confidence, detected_frames = process_and_predict(video_to_process)
-                    final_word, advices = expert_system_advice(raw_word, confidence, detected_frames)
-
-                    st.success(f"### 🗣️ الترجمة النهائية: **{final_word}**")
-                    st.progress(min(int(confidence), 100) / 100, text=f"نسبة ثقة النموذج: {confidence:.1f}% (رُصدت اليد في {detected_frames}/20 إطار)")
-
-                    # توليد الصوت العربي للكلمة النهائية المعدلة سياقياً
-                    if final_word:
-                        tts = gTTS(text=final_word, lang='ar')
-                        tts.save("result.mp3")
-                        st.audio("result.mp3", autoplay=True)
-
-                    # عرض توصيات النظام الخبير
-                    st.markdown("### 🧠 تحليل النظام الخبير (Expert System)")
-                    for item in advices:
-                        box_class = "warning-box" if ("⚠️" in item or "🔄" in item) else "expert-box"
-                        st.markdown(f"<div class='{box_class}'>{item}</div>", unsafe_allow_html=True)
-                except Exception as e:
-                    st.error(f"حدث خطأ أثناء التحليل: {e}")
 
 # =========================================================
 # الصفحة الثالثة: تواصل معنا
