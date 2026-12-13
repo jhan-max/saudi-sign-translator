@@ -20,11 +20,48 @@ st.set_page_config(page_title="مترجم لغة الإشارة السعودية
 
 st.markdown("""
 <style>
-    .main, .stApp { direction: rtl; text-align: right; }
-    .stButton>button { width: 100%; border-radius: 8px; font-weight: bold; }
-    div[data-testid="stLinkButton"] { text-align: center; display: flex; justify-content: center; }
-    .expert-box { background-color: #f0f7ff; padding: 15px; border-right: 5px solid #0066cc; border-radius: 8px; margin-top: 10px; color: #000000; }
-    .warning-box { background-color: #fff4e5; padding: 15px; border-right: 5px solid #ff9800; border-radius: 8px; margin-top: 10px; color: #000000; }
+    .main, .stApp, [data-testid="stSidebar"] {
+        direction: rtl;
+        text-align: right;
+    }
+    h1, h2, h3, p, label, .stMarkdown {
+        direction: rtl !important;
+        text-align: right !important;
+    }
+    /* استثناء عناوين الإشارات داخل الأعمدة وأزرار الروابط لتبقى في المنتصف */
+    [data-testid="column"] h4,
+    [data-testid="stColumn"] h4,
+    div[data-testid="stLinkButton"] {
+        direction: rtl !important;
+        text-align: center !important;
+        display: flex !important;
+        justify-content: center !important;
+    }
+    .stButton>button {
+        width: 100%;
+        border-radius: 8px;
+        font-weight: bold;
+    }
+    .expert-box {
+        background-color: #f0f7ff;
+        padding: 15px;
+        border-right: 5px solid #0066cc;
+        border-radius: 8px;
+        margin-top: 10px;
+        color: #000000;
+        direction: rtl;
+        text-align: right;
+    }
+    .warning-box {
+        background-color: #fff4e5;
+        padding: 15px;
+        border-right: 5px solid #ff9800;
+        border-radius: 8px;
+        margin-top: 10px;
+        color: #000000;
+        direction: rtl;
+        text-align: right;
+    }
 </style>
 """, unsafe_allow_html=True)
 
