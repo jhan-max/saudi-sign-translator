@@ -22,6 +22,7 @@ st.markdown("""
 <style>
     .main, .stApp { direction: rtl; text-align: right; }
     .stButton>button { width: 100%; border-radius: 8px; font-weight: bold; }
+    div[data-testid="stLinkButton"] { text-align: center; display: flex; justify-content: center; }
     .expert-box { background-color: #f0f7ff; padding: 15px; border-right: 5px solid #0066cc; border-radius: 8px; margin-top: 10px; color: #000000; }
     .warning-box { background-color: #fff4e5; padding: 15px; border-right: 5px solid #ff9800; border-radius: 8px; margin-top: 10px; color: #000000; }
 </style>
@@ -234,16 +235,16 @@ if page == "1️⃣ الرئيسية والتعلم":
     v_col1, v_col2, v_col3 = st.columns(3)
 
     with v_col1:
-        st.markdown("#### 👋 إشارة: السلام عليكم")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
+        st.markdown("<h4 style='text-align: center;'>👋 إشارة: السلام عليكم</h4>", unsafe_allow_html=True)
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4857", use_container_width=True)
 
     with v_col2:
-        st.markdown("#### ☀️ إشارة: صباح الخير")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
+        st.markdown("<h4 style='text-align: center;'>☀️ إشارة: صباح الخير</h4>", unsafe_allow_html=True)
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/4858", use_container_width=True)
 
     with v_col3:
-        st.markdown("#### 🤝 إشارة: كيف حالك")
-        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa")
+        st.markdown("<h4 style='text-align: center;'>🤝 إشارة: كيف حالك</h4>", unsafe_allow_html=True)
+        st.link_button("🎥 مشاهدة الإشارة في المكتبة", "https://sshi.sa/category/14/5051", use_container_width=True)
 
     st.divider()
     st.markdown("#### 🔗 روابط رسمية ومراجع")
