@@ -303,10 +303,10 @@ elif page == "2️⃣ المترجم الذكي":
 
         recorder_html = """
         <div style="text-align:center; direction:rtl; font-family:sans-serif;">
-            <video id="vid" width="320" height="240" autoplay muted playsinline style="border-radius:10px; border:2px solid #0066cc; background:#000;"></video>
+            <video id="vid" width="400" height="300" autoplay muted playsinline style="border-radius:10px; border:2px solid #0066cc; background:#000;"></video>
             <br><br>
             <button id="recBtn" style="padding:10px 22px; background:#28a745; color:#fff; border:none; border-radius:8px; font-size:16px; font-weight:bold; cursor:pointer;">
-                🔴 ابدأ التسجيل الفوري (2.5 ثانية)
+                🔴 ابدأ التسجيل الفوري (3.5 ثوانٍ)
             </button>
             <p id="msg" style="color:#0066cc; font-weight:bold; margin-top:10px;"></p>
         </div>
@@ -316,15 +316,21 @@ elif page == "2️⃣ المترجم الذكي":
             const msg = document.getElementById('msg');
             let stream;
 
-            navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, frameRate: 15 }, audio: false })
+            navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false })
                 .then(s => { stream = s; vid.srcObject = s; })
                 .catch(e => { msg.innerText = "⚠️ يرجى السماح بالوصول للكاميرا من إعدادات المتصفح."; });
 
-            btn.onclick = () => {
+            btn.onclick = async () => {
                 if (!stream) return;
                 btn.disabled = true;
+
+                // ثانية واحدة للاستعداد ورفع اليد أمام الكاميرا
+                msg.style.color = "#ff9800";
+                msg.innerText = "⏳ استعدي... ارفعي يدكِ أمام الكاميرا (سيبدأ التسجيل خلال ثانية)";
+                await new Promise(r => setTimeout(r, 1000));
+
                 let chunks = [];
-                const rec = new MediaRecorder(stream, { videoBitsPerSecond: 400000 });
+                const rec = new MediaRecorder(stream, { videoBitsPerSecond: 500000 });
                 rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
                 rec.onstop = () => {
                     const blob = new Blob(chunks, { type: 'video/webm' });
@@ -340,13 +346,16 @@ elif page == "2️⃣ المترجم الذكي":
                             input.dispatchEvent(new Event('change', { bubbles: true }));
                             input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
                         }
-                        msg.innerText = "✅ تم الإرسال! جاري الترجمة...";
+                        msg.style.color = "#28a745";
+                        msg.innerText = "✅ تم التسجيل! جاري تحليل الإشارة...";
                         btn.disabled = false;
                     };
                 };
+
                 rec.start();
-                msg.innerText = "⏳ جاري التسجيل الآن... قومي بأداء الإشارة";
-                setTimeout(() => rec.stop(), 2500);
+                msg.style.color = "#dc3545";
+                msg.innerText = "🔴 جاري التسجيل الآن! قومي بأداء الإشارة...";
+                setTimeout(() => rec.stop(), 3500);
             };
         </script>
         """
